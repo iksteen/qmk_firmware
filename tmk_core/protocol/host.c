@@ -54,7 +54,9 @@ host_driver_t *host_get_driver(void) {
 }
 
 #ifdef CONNECTION_ENABLE
-static connection_host_t active_host = CONNECTION_HOST_NONE;
+// The protocol starts USB before the first host_task(), so it's the active host until then: switching away at
+// startup calls its disconnect callback.
+static connection_host_t active_host = CONNECTION_HOST_USB;
 
 __attribute__((weak)) void host_disconnect_active_driver_user(connection_host_t host) {}
 __attribute__((weak)) void host_disconnect_active_driver_kb(connection_host_t host) {}
