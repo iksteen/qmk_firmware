@@ -4,6 +4,55 @@
 The wireless support in QMK is currently incomplete, and no further wireless keyboards will be added until the wireless code is refactored.
 :::
 
+## Connection Hosts
+
+With `CONNECTION_ENABLE = yes`, QMK keeps a list of hosts it can send reports to, and sends to one of them at a time. USB is always available, and Bluetooth is when `BLUETOOTH_ENABLE = yes` (which also turns on `CONNECTION_ENABLE`). Keyboards can make more hosts available, such as a 2.4GHz dongle.
+
+The chosen host is saved in EEPROM. `CONNECTION_HOST_AUTO`, the default (see `CONNECTION_HOST_DEFAULT`), picks the first available host that reports being connected: USB, then Bluetooth, then keyboard-registered hosts in the order they were registered.
+
+|Function                                     |Description                                                            |
+|---------------------------------------------|-----------------------------------------------------------------------|
+|`connection_set_host(host)`                  |Switch to a host and save the choice; unavailable hosts are ignored     |
+|`connection_set_host_noeeprom(host)`         |Switch to a host without saving, e.g. to follow a hardware mode switch  |
+|`connection_next_host()`, `connection_prev_host()`|Cycle through `CONNECTION_HOST_AUTO` and the available hosts      |
+|`connection_get_host()`                      |The host reports go to, with `CONNECTION_HOST_AUTO` resolved            |
+|`connection_host_is_available(host)`         |Whether this firmware provides a host                                   |
+|`connection_register_host(host, driver)`     |Make a host available, see below                                        |
+
+### Adding a Host
+
+A host is a `host_driver_t` registered under a host ID. Use a predefined ID (`CONNECTION_HOST_BLUETOOTH` if `BLUETOOTH_ENABLE` isn't used, `CONNECTION_HOST_2P4GHZ`) so the matching keycodes work, or `CONNECTION_HOST_CUSTOM + n` for anything else. Up to `CONNECTION_MAX_HOSTS` (default 4) hosts can be registered.
+
+```c
+static host_driver_t dongle_driver = {
+    .keyboard_leds = dongle_keyboard_leds,
+    .send_keyboard = dongle_send_keyboard,
+    .send_nkro     = dongle_send_nkro,
+    .send_mouse    = dongle_send_mouse,
+    .send_extra    = dongle_send_extra,
+    .is_connected  = dongle_is_connected,
+    .can_send_nkro = dongle_can_send_nkro,
+};
+
+void keyboard_pre_init_kb(void) {
+    connection_register_host(CONNECTION_HOST_2P4GHZ, &dongle_driver);
+    keyboard_pre_init_user();
+}
+```
+
+|Callback       |Required|Description                                                                   |
+|---------------|--------|------------------------------------------------------------------------------|
+|`keyboard_leds`|No      |Return the host's keyboard LED state                                           |
+|`send_keyboard`|No      |Send a 6KRO keyboard report                                                    |
+|`send_nkro`    |No      |Send an NKRO report                                                            |
+|`send_mouse`   |No      |Send a mouse report                                                            |
+|`send_extra`   |No      |Send a system or consumer control report                                       |
+|`send_raw_hid` |No      |Send a raw HID packet (only with `RAW_ENABLE`)                                 |
+|`is_connected` |No      |Return whether the host is reachable, for auto-detection; unset means always    |
+|`can_send_nkro`|No      |Return whether NKRO reports can be sent; unset uses the USB report protocol     |
+
+Reports of a type the driver doesn't handle are dropped. When the active host changes, QMK releases all keys on the old host first.
+
 ## Bluetooth Known Supported Hardware
 
 Currently Bluetooth support is limited to AVR based chips. For Bluetooth 2.1, QMK has support for RN-42 modules. For more recent BLE protocols, currently only the Adafruit Bluefruit SPI Friend is directly supported. BLE is needed to connect to iOS devices. Note iOS does not support mouse input.
@@ -46,11 +95,11 @@ This is used when multiple keyboard outputs can be selected. Currently this only
 | Key                         | Aliases   | Description                                                                                   |
 |-----------------------------|-----------|-----------------------------------------------------------------------------------------------|
 | `QK_OUTPUT_AUTO`            | `OU_AUTO` | Automatically switch to USB when plugged in, otherwise use wireless                           |
-| `QK_OUTPUT_NEXT`            | `OU_NEXT` | Cycle forwards through USB, Bluetooth, and 2.4GHz (when available) **(not yet implemented)**  |
-| `QK_OUTPUT_PREV`            | `OU_PREV` | Cycle backwards through USB, Bluetooth, and 2.4GHz (when available) **(not yet implemented)** |
-| `QK_OUTPUT_NONE`            | `OU_NONE` | Disable all output **(not yet implemented)**                                                  |
+| `QK_OUTPUT_NEXT`            | `OU_NEXT` | Cycle forwards through auto and the available hosts                                           |
+| `QK_OUTPUT_PREV`            | `OU_PREV` | Cycle backwards through auto and the available hosts                                          |
+| `QK_OUTPUT_NONE`            | `OU_NONE` | Disable all output                                                                            |
 | `QK_OUTPUT_USB`             | `OU_USB`  | Output to USB only                                                                            |
-| `QK_OUTPUT_2P4GHZ`          | `OU_2P4G` | Output to 2.4GHz only **(not yet implemented)**                                               |
+| `QK_OUTPUT_2P4GHZ`          | `OU_2P4G` | Output to 2.4GHz only, if the keyboard provides a 2.4GHz host                                 |
 | `QK_OUTPUT_BLUETOOTH`       | `OU_BT`   | Output to Bluetooth only                                                                      |
 | `QK_BLUETOOTH_PROFILE_NEXT` | `BT_NEXT` | Move to the next Bluetooth profile **(not yet implemented)**                                  |
 | `QK_BLUETOOTH_PROFILE_PREV` | `BT_PREV` | Move to the previous Bluetooth profile **(not yet implemented)**                              |
