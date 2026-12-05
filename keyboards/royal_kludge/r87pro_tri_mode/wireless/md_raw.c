@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // Raw HID (VIA) over the wireless module. Sending goes through the host driver:
-// QMK core routes raw_hid_send() to the active driver's send_raw_hid, so the USB
-// driver handles wired mode and wireless_driver.send_raw_hid handles wireless.
+// QMK core routes raw_hid_send() to the active host's driver, so the USB
+// driver handles wired mode and wireless_send_raw_hid() handles wireless.
 
 #ifdef RAW_ENABLE
 

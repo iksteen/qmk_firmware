@@ -24,6 +24,7 @@
     "features": {
         "battery": true,
         "bootmagic": true,
+        "connection": true,
         "deferred_exec": true,
         "encoder": true,
         "extrakey": true,
@@ -40,18 +41,6 @@
         "caps_lock": "A9"
     },
     "keycodes": [
-        {
-            "key": "BT_HST1",
-            "label": "Bluetooth device 1, hold to pair"
-        },
-        {
-            "key": "BT_HST2",
-            "label": "Bluetooth device 2, hold to pair"
-        },
-        {
-            "key": "BT_HST3",
-            "label": "Bluetooth device 3, hold to pair"
-        },
         {
             "key": "P2P4G",
             "label": "2.4 GHz dongle, hold to pair"

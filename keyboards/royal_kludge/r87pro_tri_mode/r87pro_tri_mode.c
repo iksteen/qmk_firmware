@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include QMK_KEYBOARD_H
+#include "connection.h"
 #include "nvm_eeconfig.h"
 #include "rgb_record.h"
 #include "side_light.h"
@@ -35,7 +36,6 @@
 static kb_config_t kb_config;
 static bool        wireless_started   = false;
 static bool        suspended          = false;
-static bool        pairing            = false;
 static bool        show_battery_level = false;
 static bool        battery_empty      = false; // sleep until the cable is plugged in
 static bool        cable_connected    = false;
@@ -54,7 +54,7 @@ static void kb_config_save(void) {
 
 void eeconfig_init_kb_datablock(void) {
     nvm_eeconfig_init_kb_datablock();
-    kb_config = (kb_config_t){.last_bt_dev = DEVS_BT1, .record_slot = 0};
+    kb_config = (kb_config_t){.bt_profile = 0, .record_slot = 0};
     kb_config_save();
     rgb_record_write_defaults();
 }
@@ -159,31 +159,24 @@ static mode_switch_t mode_switch_read(void) {
     return MODE_SWITCH_NONE;
 }
 
-static bool is_bt_dev(uint8_t devs) {
-    return devs >= DEVS_BT1 && devs <= DEVS_BT5;
-}
-
-static uint8_t mode_switch_devs(mode_switch_t position, uint8_t current) {
+static connection_host_t mode_switch_host(mode_switch_t position) {
     switch (position) {
         case MODE_SWITCH_USB:
-            return DEVS_USB;
+            return CONNECTION_HOST_USB;
         case MODE_SWITCH_BT:
-            return is_bt_dev(current) ? current : kb_config.last_bt_dev;
+            return CONNECTION_HOST_BLUETOOTH;
         case MODE_SWITCH_2G4:
-            return DEVS_2G4;
+            return CONNECTION_HOST_2P4GHZ;
         default:
-            return current;
+            return connection_get_host();
     }
 }
 
 // Device keys only work with the switch in the matching position.
-static bool mode_switch_allows(uint8_t devs) {
+static bool mode_switch_allows(connection_host_t host) {
     mode_switch_t position = mode_switch_read();
 
-    if (position == MODE_SWITCH_NONE) {
-        return true;
-    }
-    return position == (devs == DEVS_2G4 ? MODE_SWITCH_2G4 : MODE_SWITCH_BT);
+    return position == MODE_SWITCH_NONE || mode_switch_host(position) == host;
 }
 
 static void mode_switch_task(void) {
@@ -203,21 +196,19 @@ static void mode_switch_task(void) {
         return;
     }
 
-    uint8_t current = wireless_get_current_devs();
-    uint8_t devs    = mode_switch_devs(position, current);
-    if (devs != current) {
-        wireless_devs_change(current, devs, false);
-        suspend_wakeup_init();
+    connection_host_t host = mode_switch_host(position);
+    if (host != connection_get_host()) {
+        connection_set_host_noeeprom(host);
     }
 }
 
-static uint32_t wireless_start(uint32_t trigger_time, void *cb_arg) {
+static uint32_t wireless_boot(uint32_t trigger_time, void *cb_arg) {
     md_send_devctrl(MD_SND_CMD_DEVCTRL_FW_VERSION);
     // Let the module sleep after 30 minutes without a connection.
     md_send_devctrl(MD_SND_CMD_DEVCTRL_SLEEP_BT_EN);
     md_send_devctrl(MD_SND_CMD_DEVCTRL_SLEEP_2G4_EN);
 
-    wireless_devs_change(DEVS_USB, mode_switch_devs(mode_switch_read(), DEVS_USB), false);
+    wireless_start();
     wireless_started = true;
     return 0;
 }
@@ -232,49 +223,55 @@ void usb_power_disconnect(void) {
     gpio_write_pin_high(USB_POWER_EN_PIN);
 }
 
-void wireless_devs_change_kb(uint8_t old_devs, uint8_t new_devs, bool reset) {
-    pairing = reset;
-
-    if (new_devs >= DEVS_BT1 && new_devs <= DEVS_BT3 && kb_config.last_bt_dev != new_devs) {
-        kb_config.last_bt_dev = new_devs;
-        kb_config_save();
+void host_connect_active_driver_kb(connection_host_t host) {
+    wireless_host_connected(host);
+    // A USB suspend doesn't carry over to other hosts.
+    if (host != CONNECTION_HOST_USB && suspended) {
+        suspend_wakeup_init();
     }
-
-    wireless_devs_change_user(old_devs, new_devs, reset);
+    host_connect_active_driver_user(host);
 }
 
-static uint8_t        pair_devs  = DEVS_USB;
-static deferred_token pair_token = INVALID_DEFERRED_TOKEN;
+void wireless_bt_profile_changed_kb(uint8_t profile) {
+    kb_config.bt_profile = profile;
+    kb_config_save();
+}
+
+static connection_host_t pair_host  = CONNECTION_HOST_NONE;
+static deferred_token    pair_token = INVALID_DEFERRED_TOKEN;
 
 static uint32_t pair_device(uint32_t trigger_time, void *cb_arg) {
     pair_token = INVALID_DEFERRED_TOKEN;
-    if (mode_switch_allows(pair_devs)) {
-        wireless_devs_change(wireless_get_current_devs(), pair_devs, true);
+    if (mode_switch_allows(pair_host)) {
+        connection_unpair(pair_host);
     }
     return 0;
 }
 
-// Tap to switch to a device, hold to pair it.
-static void process_device_key(uint8_t devs, keyrecord_t *record) {
+// Tap to switch to a host (and Bluetooth profile), hold to pair it.
+static void process_device_key(connection_host_t host, int8_t profile, keyrecord_t *record) {
     cancel_deferred_exec(pair_token);
     pair_token = INVALID_DEFERRED_TOKEN;
 
-    if (!record->event.pressed || !mode_switch_allows(devs)) {
+    if (!record->event.pressed || !mode_switch_allows(host)) {
         return;
     }
 
     disconnected_since = 0;
 
-    if (wireless_get_current_devs() != devs) {
-        wireless_devs_change(wireless_get_current_devs(), devs, false);
+    if (profile >= 0) {
+        connection_set_profile(host, profile);
     }
-    pair_devs  = devs;
+    if (connection_get_host() != host) {
+        connection_set_host_noeeprom(host);
+    }
+    pair_host  = host;
     pair_token = defer_exec(PAIR_HOLD_TIME, pair_device, NULL);
 }
 
 // Give up reconnecting after a while and go to sleep.
 static void reconnect_timeout_task(void) {
-    if (wireless_get_current_devs() == DEVS_USB || *md_getp_state() != MD_STATE_DISCONNECTED || lpwr_get_state() != LPWR_NORMAL) {
+    if (!wireless_is_active() || *md_getp_state() != MD_STATE_DISCONNECTED || lpwr_get_state() != LPWR_NORMAL) {
         disconnected_since = 0;
         return;
     }
@@ -288,15 +285,15 @@ static void reconnect_timeout_task(void) {
     }
 }
 
-static uint8_t device_led(uint8_t devs) {
-    switch (devs) {
-        case DEVS_BT1:
-            return LED_DEV_BT1;
-        case DEVS_BT2:
-            return LED_DEV_BT2;
-        case DEVS_BT3:
-            return LED_DEV_BT3;
-        case DEVS_2G4:
+static uint8_t device_led(connection_host_t host) {
+    static const uint8_t bt_leds[] = {LED_DEV_BT1, LED_DEV_BT2, LED_DEV_BT3};
+
+    switch (host) {
+        case CONNECTION_HOST_BLUETOOTH: {
+            uint8_t profile = connection_get_profile(host);
+            return profile < ARRAY_SIZE(bt_leds) ? bt_leds[profile] : NO_LED;
+        }
+        case CONNECTION_HOST_2P4GHZ:
             return LED_DEV_2G4;
         default:
             return NO_LED;
@@ -305,17 +302,15 @@ static uint8_t device_led(uint8_t devs) {
 
 // Blink the device key until connected: fast while pairing, slow otherwise.
 static void connection_indicator_render(void) {
-    uint8_t devs = wireless_get_current_devs();
-    uint8_t led  = device_led(devs);
+    connection_host_t host = connection_get_host();
+    uint8_t           led  = device_led(host);
 
     if (led == NO_LED || *md_getp_state() == MD_STATE_CONNECTED) {
-        pairing = false;
         return;
     }
 
-    bool  fast  = pairing || *md_getp_state() == MD_STATE_PAIRING;
-    rgb_t color = devs == DEVS_2G4 ? (rgb_t){0xFF, 0x00, 0x00} : (rgb_t){0x00, 0x00, 0xFF};
-    if (!blink_phase(fast ? 200 : 500)) {
+    rgb_t color = host == CONNECTION_HOST_2P4GHZ ? (rgb_t){0xFF, 0x00, 0x00} : (rgb_t){0x00, 0x00, 0xFF};
+    if (!blink_phase(wireless_is_pairing() ? 200 : 500)) {
         color = COLOR_OFF;
     }
     rgb_matrix_set_color(led, color.r, color.g, color.b);
@@ -358,7 +353,7 @@ static void battery_shutdown_task(void) {
     if (cable_connected) {
         battery_empty = false;
     }
-    if (cable_connected || wireless_get_current_devs() == DEVS_USB || battery_get_percent() > BATTERY_SHUTDOWN_PERCENT) {
+    if (cable_connected || !wireless_is_active() || battery_get_percent() > BATTERY_SHUTDOWN_PERCENT) {
         empty_since = 0;
         return;
     }
@@ -529,20 +524,16 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
     }
 
     switch (keycode) {
-        case BT_HST1:
-            process_device_key(DEVS_BT1, record);
-            return false;
-        case BT_HST2:
-            process_device_key(DEVS_BT2, record);
-            return false;
-        case BT_HST3:
-            process_device_key(DEVS_BT3, record);
+        case BT_PRF1:
+        case BT_PRF2:
+        case BT_PRF3:
+            process_device_key(CONNECTION_HOST_BLUETOOTH, keycode - BT_PRF1, record);
             return false;
         case P2P4G:
-            process_device_key(DEVS_2G4, record);
+            process_device_key(CONNECTION_HOST_2P4GHZ, -1, record);
             return false;
         case BAT_LVL:
-            show_battery_level = record->event.pressed && wireless_get_current_devs() != DEVS_USB;
+            show_battery_level = record->event.pressed && wireless_is_active();
             return false;
         case SL_NEXT:
             if (record->event.pressed) {
@@ -667,14 +658,14 @@ void suspend_wakeup_init_kb(void) {
     gpio_write_pin_high(LED_POWER_EN_PIN);
     if (wireless_started) {
         // Reconnect to the current device.
-        wireless_devs_change(wireless_get_current_devs(), wireless_get_current_devs(), false);
+        wireless_reconnect();
     }
     suspend_wakeup_init_user();
 }
 
 // Only sleep in wireless mode.
 bool lpwr_is_allow_timeout_hook(void) {
-    return wireless_get_current_devs() != DEVS_USB;
+    return wireless_is_active();
 }
 
 void lpwr_exti_init_hook(void) {
@@ -772,13 +763,12 @@ void keyboard_pre_init_kb(void) {
 
 void keyboard_post_init_kb(void) {
     eeconfig_read_kb_datablock(&kb_config, KB_CONFIG_OFFSET, sizeof(kb_config));
-    if (kb_config.last_bt_dev < DEVS_BT1 || kb_config.last_bt_dev > DEVS_BT3) {
-        kb_config.last_bt_dev = DEVS_BT1;
-    }
     rgb_record_init(kb_config.record_slot);
 
-    wireless_init();
-    defer_exec(100, wireless_start, NULL);
+    wireless_init(kb_config.bt_profile);
+    // Pick the host before the first host_task(); the module is told once it has booted.
+    connection_set_host_noeeprom(mode_switch_host(mode_switch_read()));
+    defer_exec(100, wireless_boot, NULL);
 
     keyboard_post_init_user();
 }

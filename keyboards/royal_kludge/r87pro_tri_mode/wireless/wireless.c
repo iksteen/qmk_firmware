@@ -5,9 +5,42 @@
 #include "quantum.h"
 #include "wireless.h"
 
-static uint8_t wls_devs = DEVS_USB;
+static uint8_t wls_devs   = DEVS_USB; // the device the module is switched to
+static uint8_t bt_profile = 0;
+static bool    started    = false;
+static bool    pairing    = false;
 
 void last_matrix_activity_trigger(void);
+
+// Switch the module to a device. `reset` clears the pairing on that slot and starts pairing.
+static void wireless_switch(uint8_t devs, bool reset) {
+    if (wls_devs != devs || reset) {
+        *md_getp_state()     = MD_STATE_DISCONNECTED;
+        *md_getp_indicator() = 0;
+    }
+    wls_devs = devs;
+    pairing  = reset;
+
+    if (started) {
+        last_matrix_activity_trigger();
+        md_devs_change(devs, reset);
+    }
+}
+
+void wireless_reconnect(void) {
+    wireless_switch(wls_devs, false);
+}
+
+bool wireless_is_active(void) {
+    return wls_devs != DEVS_USB;
+}
+
+bool wireless_is_pairing(void) {
+    if (*md_getp_state() == MD_STATE_CONNECTED) {
+        pairing = false;
+    }
+    return wireless_is_active() && (pairing || *md_getp_state() == MD_STATE_PAIRING);
+}
 
 static bool wireless_ready_to_send(void) {
     if (*md_getp_state() == MD_STATE_PAIRING) {
@@ -15,8 +48,7 @@ static bool wireless_ready_to_send(void) {
     }
 
     if (*md_getp_state() != MD_STATE_CONNECTED) {
-        // Ask the module to reconnect to the current device.
-        wireless_devs_change(wls_devs, wls_devs, false);
+        wireless_reconnect();
         return false;
     }
 
@@ -170,7 +202,52 @@ static void wireless_send_extra(report_extra_t *report) {
     }
 }
 
-host_driver_t wireless_driver = {
+static bool wireless_is_connected(void) {
+    return *md_getp_state() == MD_STATE_CONNECTED;
+}
+
+// The module takes NKRO reports regardless of the USB protocol.
+static bool wireless_can_send_nkro(void) {
+    return true;
+}
+
+/* Bluetooth: one profile per device the module remembers. */
+
+static void bt_connect(void) {
+    wireless_switch(DEVS_BT1 + bt_profile, false);
+}
+
+static uint8_t bt_get_profile(void) {
+    return bt_profile;
+}
+
+static void bt_set_profile(uint8_t profile) {
+    if (profile == bt_profile) {
+        return;
+    }
+    bt_profile = profile;
+    if (wls_devs >= DEVS_BT1 && wls_devs <= DEVS_BT5) {
+        bt_connect();
+    }
+    wireless_bt_profile_changed_kb(profile);
+}
+
+static void bt_unpair(void) {
+    wireless_switch(DEVS_BT1 + bt_profile, true);
+}
+
+/* 2.4 GHz dongle */
+
+static void p2g4_connect(void) {
+    wireless_switch(DEVS_2G4, false);
+}
+
+static void p2g4_unpair(void) {
+    wireless_switch(DEVS_2G4, true);
+}
+
+// Both hosts send through the module, which knows which device it's switched to.
+static host_driver_t bt_driver = {
     .keyboard_leds = wireless_keyboard_leds,
     .send_keyboard = wireless_send_keyboard,
     .send_nkro     = wireless_send_nkro,
@@ -179,43 +256,54 @@ host_driver_t wireless_driver = {
 #ifdef RAW_ENABLE
     .send_raw_hid = wireless_send_raw_hid,
 #endif
+    .is_connected  = wireless_is_connected,
+    .can_send_nkro = wireless_can_send_nkro,
+    .connect       = bt_connect,
+    .profile_count = WIRELESS_BT_PROFILES,
+    .get_profile   = bt_get_profile,
+    .set_profile   = bt_set_profile,
+    .unpair        = bt_unpair,
 };
 
-void wireless_init(void) {
+static host_driver_t p2g4_driver = {
+    .keyboard_leds = wireless_keyboard_leds,
+    .send_keyboard = wireless_send_keyboard,
+    .send_nkro     = wireless_send_nkro,
+    .send_mouse    = wireless_send_mouse,
+    .send_extra    = wireless_send_extra,
+#ifdef RAW_ENABLE
+    .send_raw_hid = wireless_send_raw_hid,
+#endif
+    .is_connected  = wireless_is_connected,
+    .can_send_nkro = wireless_can_send_nkro,
+    .connect       = p2g4_connect,
+    .unpair        = p2g4_unpair,
+};
+
+__attribute__((weak)) void wireless_bt_profile_changed_kb(uint8_t profile) {}
+
+void wireless_host_connected(connection_host_t host) {
+    if (host == CONNECTION_HOST_USB) {
+        usb_start();
+    } else {
+        // Also when booting straight into another host: QMK starts USB regardless.
+        usb_stop();
+    }
+    if (host != CONNECTION_HOST_BLUETOOTH && host != CONNECTION_HOST_2P4GHZ) {
+        wireless_switch(DEVS_USB, false);
+    }
+}
+
+void wireless_init(uint8_t profile) {
+    bt_profile = profile < WIRELESS_BT_PROFILES ? profile : 0;
     md_init();
+    connection_register_host(CONNECTION_HOST_BLUETOOTH, &bt_driver);
+    connection_register_host(CONNECTION_HOST_2P4GHZ, &p2g4_driver);
 }
 
-__attribute__((weak)) void wireless_devs_change_user(uint8_t old_devs, uint8_t new_devs, bool reset) {}
-
-__attribute__((weak)) void wireless_devs_change_kb(uint8_t old_devs, uint8_t new_devs, bool reset) {
-    wireless_devs_change_user(old_devs, new_devs, reset);
-}
-
-/**
- * Switch to another device. `reset` clears the pairing on that slot and starts
- * pairing.
- */
-void wireless_devs_change(uint8_t old_devs, uint8_t new_devs, bool reset) {
-    bool changed = (old_devs == DEVS_USB) ? (new_devs != DEVS_USB) : (new_devs == DEVS_USB);
-
-    if (changed) {
-        set_transport((new_devs != DEVS_USB) ? TRANSPORT_WLS : TRANSPORT_USB);
-    }
-
-    if ((wls_devs != new_devs) || reset) {
-        *md_getp_state()     = MD_STATE_DISCONNECTED;
-        *md_getp_indicator() = 0;
-    }
-
-    wls_devs = new_devs;
-    last_matrix_activity_trigger();
-
-    md_devs_change(new_devs, reset);
-    wireless_devs_change_kb(old_devs, new_devs, reset);
-}
-
-uint8_t wireless_get_current_devs(void) {
-    return wls_devs;
+void wireless_start(void) {
+    started = true;
+    wireless_reconnect();
 }
 
 void wireless_task(void) {

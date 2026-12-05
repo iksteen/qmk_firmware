@@ -8,7 +8,7 @@
 
 // Keyboard settings, stored at the start of the keyboard datablock.
 typedef struct {
-    uint8_t last_bt_dev;
+    uint8_t bt_profile; // numbered from 0
     uint8_t record_slot;
     uint8_t reserved[2];
 } kb_config_t;

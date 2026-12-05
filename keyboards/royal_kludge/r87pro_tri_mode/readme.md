@@ -41,4 +41,4 @@ Enter the bootloader in 3 ways:
 | Fn + 1 / 2 / 3          | Custom per-key lighting slot 1 / 2 / 3                |
 | Fn + arrows             | Lighting brightness and speed                         |
 
-The connection mode switch on the back selects USB, Bluetooth or 2.4 GHz. To set up a custom lighting slot, select it, press Fn + PrtSc, tap keys to cycle their colour, and press Fn + PrtSc again to save.
+The connection mode switch on the back selects USB, Bluetooth or 2.4 GHz. The Bluetooth device keys are the standard `BT_PRF1`–`BT_PRF3` keycodes, which only work with the switch on Bluetooth; `BT_NEXT`, `BT_PREV` and `BT_UNPR` work too. To set up a custom lighting slot, select it, press Fn + PrtSc, tap keys to cycle their colour, and press Fn + PrtSc again to save.
