@@ -43,6 +43,13 @@ typedef struct {
     void (*connect)(void);
     /* Optional. Called when the host stops being the active host, after its keys have been released. */
     void (*disconnect)(void);
+
+    /* Optional, for hosts with several pairing slots such as Bluetooth profiles. Profiles are numbered from 0. */
+    uint8_t profile_count;
+    uint8_t (*get_profile)(void);
+    void (*set_profile)(uint8_t profile);
+    /* Optional. Forget the pairing of the current profile, e.g. to pair a new device. */
+    void (*unpair)(void);
 } host_driver_t;
 
 void send_joystick(report_joystick_t *report);
