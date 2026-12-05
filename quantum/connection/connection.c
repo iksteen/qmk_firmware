@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "connection.h"
 #include "eeconfig.h"
-#include "usb_util.h"
+#include "host.h"
 #include "util.h"
 
 #ifdef BLUETOOTH_ENABLE
@@ -24,18 +24,48 @@ __attribute__((weak)) void set_output_user(uint8_t output) {}
 #    define CONNECTION_HOST_DEFAULT CONNECTION_HOST_AUTO
 #endif
 
-static const connection_host_t host_candidates[] = {
-    CONNECTION_HOST_AUTO,
-    CONNECTION_HOST_USB,
+typedef struct connection_host_entry_t {
+    connection_host_t host;
+    host_driver_t    *driver; // NULL: the USB stack's driver, see host_set_driver()
+} connection_host_entry_t;
+
+// Hosts in auto-detection priority order.
+static const connection_host_entry_t hosts[] = {
+    {CONNECTION_HOST_USB, NULL},
 #ifdef BLUETOOTH_ENABLE
-    CONNECTION_HOST_BLUETOOTH,
-#endif
-#if 0
-    CONNECTION_HOST_2P4GHZ,
+    {CONNECTION_HOST_BLUETOOTH, &bluetooth_driver},
 #endif
 };
 
-#define HOST_CANDIDATES_COUNT ARRAY_SIZE(host_candidates)
+#define HOST_COUNT ARRAY_SIZE(hosts)
+
+static const connection_host_entry_t *find_host(connection_host_t host) {
+    for (uint8_t i = 0; i < HOST_COUNT; i++) {
+        if (hosts[i].host == host) {
+            return &hosts[i];
+        }
+    }
+    return NULL;
+}
+
+bool connection_host_is_available(connection_host_t host) {
+    return host == CONNECTION_HOST_AUTO || host == CONNECTION_HOST_NONE || find_host(host) != NULL;
+}
+
+host_driver_t *connection_get_host_driver(connection_host_t host) {
+    const connection_host_entry_t *entry = find_host(host);
+    if (!entry) {
+        return NULL;
+    }
+    return entry->driver ? entry->driver : host_get_driver();
+}
+
+// Hosts that next/prev cycle through: 'auto', then every available host.
+#define CANDIDATE_COUNT (1 + HOST_COUNT)
+
+static connection_host_t candidate(uint8_t index) {
+    return index == 0 ? CONNECTION_HOST_AUTO : hosts[index - 1].host;
+}
 
 static connection_config_t config = {.desired_host = CONNECTION_HOST_INVALID};
 
@@ -64,7 +94,7 @@ static void handle_host_changed(void) {
 }
 
 void connection_set_host_noeeprom(connection_host_t host) {
-    if (config.desired_host == host) {
+    if (config.desired_host == host || !connection_host_is_available(host)) {
         return;
     }
 
@@ -81,14 +111,14 @@ void connection_set_host(connection_host_t host) {
 
 void connection_next_host_noeeprom(void) {
     uint8_t next = 0;
-    for (uint8_t i = 0; i < HOST_CANDIDATES_COUNT; i++) {
-        if (host_candidates[i] == config.desired_host) {
-            next = i == HOST_CANDIDATES_COUNT - 1 ? 0 : i + 1;
+    for (uint8_t i = 0; i < CANDIDATE_COUNT; i++) {
+        if (candidate(i) == config.desired_host) {
+            next = i == CANDIDATE_COUNT - 1 ? 0 : i + 1;
             break;
         }
     }
 
-    connection_set_host_noeeprom(host_candidates[next]);
+    connection_set_host_noeeprom(candidate(next));
 }
 
 void connection_next_host(void) {
@@ -99,14 +129,14 @@ void connection_next_host(void) {
 
 void connection_prev_host_noeeprom(void) {
     uint8_t next = 0;
-    for (uint8_t i = 0; i < HOST_CANDIDATES_COUNT; i++) {
-        if (host_candidates[i] == config.desired_host) {
-            next = i == 0 ? HOST_CANDIDATES_COUNT - 1 : i - 1;
+    for (uint8_t i = 0; i < CANDIDATE_COUNT; i++) {
+        if (candidate(i) == config.desired_host) {
+            next = i == 0 ? CANDIDATE_COUNT - 1 : i - 1;
             break;
         }
     }
 
-    connection_set_host_noeeprom(host_candidates[next]);
+    connection_set_host_noeeprom(candidate(next));
 }
 
 void connection_prev_host(void) {
@@ -120,22 +150,22 @@ connection_host_t connection_get_host_raw(void) {
 }
 
 connection_host_t connection_auto_detect_host(void) {
-    if (usb_connected_state()) {
-        return CONNECTION_HOST_USB;
+    for (uint8_t i = 0; i < HOST_COUNT; i++) {
+        host_driver_t *driver = connection_get_host_driver(hosts[i].host);
+        if (driver && (!driver->is_connected || driver->is_connected())) {
+            return hosts[i].host;
+        }
     }
-
-#ifdef BLUETOOTH_ENABLE
-    if (bluetooth_is_connected()) {
-        return CONNECTION_HOST_BLUETOOTH;
-    }
-#endif
 
     return CONNECTION_HOST_NONE;
 }
 
 connection_host_t connection_get_host(void) {
-    if (config.desired_host == CONNECTION_HOST_AUTO) {
+    connection_host_t host = config.desired_host;
+
+    // A stored host that this firmware doesn't provide falls back to auto-detection.
+    if (host == CONNECTION_HOST_AUTO || !connection_host_is_available(host)) {
         return connection_auto_detect_host();
     }
-    return config.desired_host;
+    return host;
 }

@@ -36,32 +36,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #    include "connection.h"
 #endif
 
-#ifdef BLUETOOTH_ENABLE
-#    include "bluetooth.h"
-
-static void bluetooth_send_extra(report_extra_t *report) {
-    switch (report->report_id) {
-        case REPORT_ID_SYSTEM:
-            bluetooth_send_system(report->usage);
-            return;
-        case REPORT_ID_CONSUMER:
-            bluetooth_send_consumer(report->usage);
-            return;
-    }
-}
-
-host_driver_t bt_driver = {
-    .keyboard_leds = bluetooth_keyboard_leds,
-    .send_keyboard = bluetooth_send_keyboard,
-    .send_nkro     = bluetooth_send_nkro,
-    .send_mouse    = bluetooth_send_mouse,
-    .send_extra    = bluetooth_send_extra,
-#    ifdef RAW_ENABLE
-    .send_raw_hid = bluetooth_send_raw_hid,
-#    endif
-};
-#endif
-
 #ifdef NKRO_ENABLE
 #    include "keycode_config.h"
 extern keymap_config_t keymap_config;
@@ -120,33 +94,23 @@ void host_task(void) {
 
 static host_driver_t *host_get_active_driver(void) {
 #ifdef CONNECTION_ENABLE
-    switch (active_host) {
-#    ifdef BLUETOOTH_ENABLE
-        case CONNECTION_HOST_BLUETOOTH:
-            return &bt_driver;
-#    endif
-        case CONNECTION_HOST_NONE:
-            return NULL;
-        default:
-            break;
-    }
-#endif
+    return connection_get_host_driver(active_host);
+#else
     return driver;
+#endif
 }
 
 bool host_can_send_nkro(void) {
+    host_driver_t *driver = host_get_active_driver();
+
 #ifdef CONNECTION_ENABLE
-    switch (active_host) {
-#    ifdef BLUETOOTH_ENABLE
-        case CONNECTION_HOST_BLUETOOTH:
-            return bluetooth_can_send_nkro();
-#    endif
-        case CONNECTION_HOST_NONE:
-            return false;
-        default:
-            break;
+    if (!driver) {
+        return false;
     }
 #endif
+    if (driver && driver->can_send_nkro) {
+        return driver->can_send_nkro();
+    }
 
     return usb_device_state_get_protocol() == USB_PROTOCOL_REPORT;
 }
