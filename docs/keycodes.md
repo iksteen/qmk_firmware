@@ -297,11 +297,11 @@ See also: [Wireless](features/wireless)
 | Key                         | Aliases   | Description                                                                                   |
 |-----------------------------|-----------|-----------------------------------------------------------------------------------------------|
 | `QK_OUTPUT_AUTO`            | `OU_AUTO` | Automatically switch to USB when plugged in, otherwise use wireless                           |
-| `QK_OUTPUT_NEXT`            | `OU_NEXT` | Cycle forwards through USB, Bluetooth, and 2.4GHz (when available) **(not yet implemented)**  |
-| `QK_OUTPUT_PREV`            | `OU_PREV` | Cycle backwards through USB, Bluetooth, and 2.4GHz (when available) **(not yet implemented)** |
-| `QK_OUTPUT_NONE`            | `OU_NONE` | Disable all output **(not yet implemented)**                                                  |
+| `QK_OUTPUT_NEXT`            | `OU_NEXT` | Cycle forwards through auto and the available hosts                                           |
+| `QK_OUTPUT_PREV`            | `OU_PREV` | Cycle backwards through auto and the available hosts                                          |
+| `QK_OUTPUT_NONE`            | `OU_NONE` | Disable all output                                                                            |
 | `QK_OUTPUT_USB`             | `OU_USB`  | Output to USB only                                                                            |
-| `QK_OUTPUT_2P4GHZ`          | `OU_2P4G` | Output to 2.4GHz only **(not yet implemented)**                                               |
+| `QK_OUTPUT_2P4GHZ`          | `OU_2P4G` | Output to 2.4GHz only, if the keyboard provides a 2.4GHz host                                 |
 | `QK_OUTPUT_BLUETOOTH`       | `OU_BT`   | Output to Bluetooth only                                                                      |
 | `QK_BLUETOOTH_PROFILE_NEXT` | `BT_NEXT` | Move to the next Bluetooth profile **(not yet implemented)**                                  |
 | `QK_BLUETOOTH_PROFILE_PREV` | `BT_PREV` | Move to the previous Bluetooth profile **(not yet implemented)**                              |
