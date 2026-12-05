@@ -47,8 +47,6 @@
 #include "suspend.h"
 #include "wait.h"
 
-#define USB_GETSTATUS_REMOTE_WAKEUP_ENABLED (2U)
-
 #ifdef WAIT_FOR_USB
 // TODO: Remove backwards compatibility with old define
 #    define USB_WAIT_FOR_ENUMERATION
@@ -198,7 +196,9 @@ void protocol_post_init(void) {
 void protocol_pre_task(void) {
     usb_event_queue_task();
 
-#if !defined(NO_USB_STARTUP_CHECK)
+#if defined(USB_SUSPEND_NONBLOCKING)
+    usb_suspend_task();
+#elif !defined(NO_USB_STARTUP_CHECK)
     if (USB_DRIVER.state == USB_SUSPENDED) {
         dprintln("suspending keyboard");
         while (USB_DRIVER.state == USB_SUSPENDED) {
