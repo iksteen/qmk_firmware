@@ -54,9 +54,12 @@ void bt_unpair(void) {
 
 } // namespace
 
-// Keyboard hooks, recorded for the dongle only.
+int usb_connects = 0;
+
+// Keyboard hooks: dongle events are recorded in order, USB connections are counted.
 extern "C" void host_connect_active_driver_kb(connection_host_t host) {
     if (host == CONNECTION_HOST_2P4GHZ) dongle_events += "c";
+    if (host == CONNECTION_HOST_USB) usb_connects++;
 }
 
 extern "C" void host_disconnect_active_driver_kb(connection_host_t host) {
@@ -92,6 +95,15 @@ class Connection : public TestFixture {
         run_one_scan_loop();
     }
 };
+
+// Must be the first test: it runs the first host_task().
+TEST_F(Connection, UsbIsActiveFromStartup) {
+    TestDriver driver;
+    EXPECT_NO_REPORT(driver);
+    run_one_scan_loop();
+    EXPECT_EQ(usb_connects, 0);
+    VERIFY_AND_CLEAR(driver);
+}
 
 TEST_F(Connection, RegisteredHostIsAvailable) {
     EXPECT_TRUE(connection_host_is_available(CONNECTION_HOST_USB));

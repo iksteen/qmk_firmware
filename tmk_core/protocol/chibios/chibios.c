@@ -67,6 +67,24 @@ void send_extra(report_extra_t *report);
 void send_raw_hid(uint8_t *data, uint8_t length);
 
 /* host struct */
+#if defined(CONNECTION_ENABLE) && defined(USB_STOP_WHEN_INACTIVE)
+#    include "connection.h"
+
+// Leave the bus while another connection host is active, so the computer doesn't see an idle keyboard.
+static void chibios_connect(void) {
+    if (USB_DRIVER.state == USB_STOP) {
+        restart_usb_driver(&USB_DRIVER);
+    }
+}
+
+static void chibios_disconnect(void) {
+    // Auto-detection needs USB running to notice a cable being plugged in.
+    if (connection_get_host_raw() != CONNECTION_HOST_AUTO) {
+        stop_usb_driver(&USB_DRIVER);
+    }
+}
+#endif
+
 host_driver_t chibios_driver = {
     .keyboard_leds = usb_device_state_get_leds,
     .send_keyboard = send_keyboard,
@@ -77,6 +95,10 @@ host_driver_t chibios_driver = {
     .send_raw_hid = send_raw_hid,
 #endif
     .is_connected = usb_connected_state,
+#if defined(CONNECTION_ENABLE) && defined(USB_STOP_WHEN_INACTIVE)
+    .connect    = chibios_connect,
+    .disconnect = chibios_disconnect,
+#endif
 };
 
 #ifdef VIRTSER_ENABLE
