@@ -38,6 +38,11 @@ typedef struct {
     bool (*is_connected)(void);
     /* Optional. Reports whether NKRO reports can be sent; NULL means the USB report protocol decides. */
     bool (*can_send_nkro)(void);
+
+    /* Optional. Called when the host becomes the active host, e.g. to start a radio. */
+    void (*connect)(void);
+    /* Optional. Called when the host stops being the active host, after its keys have been released. */
+    void (*disconnect)(void);
 } host_driver_t;
 
 void send_joystick(report_joystick_t *report);

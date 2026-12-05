@@ -1,6 +1,8 @@
 // Copyright 2026 QMK
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <string>
+
 #include "keycode.h"
 #include "test_common.hpp"
 
@@ -17,24 +19,46 @@ namespace {
 host_driver_t     dongle_driver           = {};
 int               dongle_keyboard_reports = 0;
 report_keyboard_t dongle_last_report      = {};
+std::string       dongle_events;
 
 void dongle_send_keyboard(report_keyboard_t *report) {
     dongle_keyboard_reports++;
     dongle_last_report = *report;
+    dongle_events += report->keys[0] ? "P" : "R";
+}
+
+void dongle_connect(void) {
+    dongle_events += "C";
+}
+
+void dongle_disconnect(void) {
+    dongle_events += "D";
 }
 
 } // namespace
+
+// Keyboard hooks, recorded for the dongle only.
+extern "C" void host_connect_active_driver_kb(connection_host_t host) {
+    if (host == CONNECTION_HOST_2P4GHZ) dongle_events += "c";
+}
+
+extern "C" void host_disconnect_active_driver_kb(connection_host_t host) {
+    if (host == CONNECTION_HOST_2P4GHZ) dongle_events += "d";
+}
 
 class Connection : public TestFixture {
    public:
     static void SetUpTestCase() {
         TestFixture::SetUpTestCase();
         dongle_driver.send_keyboard = dongle_send_keyboard;
+        dongle_driver.connect       = dongle_connect;
+        dongle_driver.disconnect    = dongle_disconnect;
         connection_register_host(CONNECTION_HOST_2P4GHZ, &dongle_driver);
     }
 
     void SetUp() override {
         dongle_keyboard_reports = 0;
+        dongle_events.clear();
     }
 
     void TearDown() override {
@@ -152,4 +176,29 @@ TEST_F(Connection, SwitchingHostReleasesKeysOnOldHost) {
     run_one_scan_loop();
     VERIFY_AND_CLEAR(driver);
     EXPECT_EQ(dongle_keyboard_reports, 0);
+}
+
+TEST_F(Connection, DriverIsConnectedAndDisconnected) {
+    TestDriver driver;
+    auto       key = KeymapKey(0, 0, 0, KC_A);
+    set_keymap({key});
+
+    connection_set_host_noeeprom(CONNECTION_HOST_2P4GHZ);
+    run_one_scan_loop();
+    EXPECT_EQ(dongle_events, "Cc");
+
+    key.press();
+    run_one_scan_loop();
+
+    // Keys are released on the dongle before its driver and the hooks are told.
+    EXPECT_NO_REPORT(driver);
+    connection_set_host_noeeprom(CONNECTION_HOST_USB);
+    run_one_scan_loop();
+    EXPECT_EQ(dongle_events, "CcPRDd");
+    VERIFY_AND_CLEAR(driver);
+
+    EXPECT_NO_REPORT(driver);
+    key.release();
+    run_one_scan_loop();
+    VERIFY_AND_CLEAR(driver);
 }
