@@ -35,6 +35,23 @@ void dongle_disconnect(void) {
     dongle_events += "D";
 }
 
+// A Bluetooth host with three profiles.
+host_driver_t bt_driver  = {};
+uint8_t       bt_profile = 0;
+int           bt_unpairs = 0;
+
+uint8_t bt_get_profile(void) {
+    return bt_profile;
+}
+
+void bt_set_profile(uint8_t profile) {
+    bt_profile = profile;
+}
+
+void bt_unpair(void) {
+    bt_unpairs++;
+}
+
 } // namespace
 
 // Keyboard hooks, recorded for the dongle only.
@@ -54,11 +71,19 @@ class Connection : public TestFixture {
         dongle_driver.connect       = dongle_connect;
         dongle_driver.disconnect    = dongle_disconnect;
         connection_register_host(CONNECTION_HOST_2P4GHZ, &dongle_driver);
+
+        bt_driver.profile_count = 3;
+        bt_driver.get_profile   = bt_get_profile;
+        bt_driver.set_profile   = bt_set_profile;
+        bt_driver.unpair        = bt_unpair;
+        connection_register_host(CONNECTION_HOST_BLUETOOTH, &bt_driver);
     }
 
     void SetUp() override {
         dongle_keyboard_reports = 0;
         dongle_events.clear();
+        bt_profile = 0;
+        bt_unpairs = 0;
     }
 
     void TearDown() override {
@@ -71,7 +96,7 @@ class Connection : public TestFixture {
 TEST_F(Connection, RegisteredHostIsAvailable) {
     EXPECT_TRUE(connection_host_is_available(CONNECTION_HOST_USB));
     EXPECT_TRUE(connection_host_is_available(CONNECTION_HOST_2P4GHZ));
-    EXPECT_FALSE(connection_host_is_available(CONNECTION_HOST_BLUETOOTH));
+    EXPECT_TRUE(connection_host_is_available(CONNECTION_HOST_BLUETOOTH));
     EXPECT_FALSE(connection_host_is_available((connection_host_t)(CONNECTION_HOST_CUSTOM + 3)));
     EXPECT_EQ(connection_get_host_driver(CONNECTION_HOST_2P4GHZ), &dongle_driver);
     EXPECT_EQ(connection_get_host_driver(CONNECTION_HOST_NONE), nullptr);
@@ -132,9 +157,6 @@ TEST_F(Connection, NoneSendsNothing) {
 
 TEST_F(Connection, UnavailableHostIsIgnored) {
     connection_set_host_noeeprom(CONNECTION_HOST_2P4GHZ);
-    connection_set_host_noeeprom(CONNECTION_HOST_BLUETOOTH);
-    EXPECT_EQ(connection_get_host_raw(), CONNECTION_HOST_2P4GHZ);
-
     connection_set_host_noeeprom((connection_host_t)(CONNECTION_HOST_CUSTOM + 3));
     EXPECT_EQ(connection_get_host_raw(), CONNECTION_HOST_2P4GHZ);
 }
@@ -147,8 +169,12 @@ TEST_F(Connection, NextAndPrevCycleThroughAvailableHosts) {
     connection_next_host_noeeprom();
     EXPECT_EQ(connection_get_host_raw(), CONNECTION_HOST_2P4GHZ);
     connection_next_host_noeeprom();
+    EXPECT_EQ(connection_get_host_raw(), CONNECTION_HOST_BLUETOOTH);
+    connection_next_host_noeeprom();
     EXPECT_EQ(connection_get_host_raw(), CONNECTION_HOST_AUTO);
 
+    connection_prev_host_noeeprom();
+    EXPECT_EQ(connection_get_host_raw(), CONNECTION_HOST_BLUETOOTH);
     connection_prev_host_noeeprom();
     EXPECT_EQ(connection_get_host_raw(), CONNECTION_HOST_2P4GHZ);
     connection_prev_host_noeeprom();
@@ -201,4 +227,46 @@ TEST_F(Connection, DriverIsConnectedAndDisconnected) {
     key.release();
     run_one_scan_loop();
     VERIFY_AND_CLEAR(driver);
+}
+
+TEST_F(Connection, ProfileKeycodesSelectBluetoothProfiles) {
+    TestDriver driver;
+    auto       prf2   = KeymapKey(0, 0, 0, QK_BLUETOOTH_PROFILE2);
+    auto       prf5   = KeymapKey(0, 1, 0, QK_BLUETOOTH_PROFILE5);
+    auto       next   = KeymapKey(0, 2, 0, QK_BLUETOOTH_PROFILE_NEXT);
+    auto       prev   = KeymapKey(0, 3, 0, QK_BLUETOOTH_PROFILE_PREV);
+    auto       unpair = KeymapKey(0, 4, 0, QK_BLUETOOTH_UNPAIR);
+    set_keymap({prf2, prf5, next, prev, unpair});
+
+    EXPECT_NO_REPORT(driver);
+
+    tap_key(prf2);
+    EXPECT_EQ(bt_profile, 1);
+
+    // Only three profiles.
+    tap_key(prf5);
+    EXPECT_EQ(bt_profile, 1);
+
+    tap_key(next);
+    EXPECT_EQ(bt_profile, 2);
+    tap_key(next);
+    EXPECT_EQ(bt_profile, 0);
+    tap_key(prev);
+    EXPECT_EQ(bt_profile, 2);
+
+    tap_key(unpair);
+    EXPECT_EQ(bt_unpairs, 1);
+
+    // The keycodes don't change the active host.
+    EXPECT_EQ(connection_get_host_raw(), CONNECTION_HOST_AUTO);
+    VERIFY_AND_CLEAR(driver);
+}
+
+TEST_F(Connection, ProfilesOfHostsWithoutThemAreIgnored) {
+    TestDriver driver;
+    EXPECT_EQ(connection_get_profile(CONNECTION_HOST_2P4GHZ), 0);
+    connection_set_profile(CONNECTION_HOST_2P4GHZ, 1);
+    connection_next_profile(CONNECTION_HOST_USB);
+    connection_unpair(CONNECTION_HOST_2P4GHZ);
+    EXPECT_EQ(connection_get_profile(CONNECTION_HOST_BLUETOOTH), 0);
 }
