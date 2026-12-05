@@ -73,6 +73,18 @@ By default USB keeps running while another host is active, so the computer still
 
 The USB host's driver then stops USB when another host becomes active, and restarts it when USB becomes active again. This includes booting straight into another host. While the selected host is `CONNECTION_HOST_AUTO`, USB keeps running, because auto-detection needs it to notice a cable being plugged in. Use this option with an explicitly selected host, for example a keyboard with a mode switch.
 
+### USB Suspend {#usb-suspend}
+
+When the computer suspends USB, QMK normally powers the keyboard down and waits in a loop until the computer resumes or a key wakes it. Nothing else runs meanwhile: not a mode switch, a wireless module or a battery task. That's why `BLUETOOTH_ENABLE` turns the loop off with `NO_USB_STARTUP_CHECK`, but then the keyboard doesn't power down at all.
+
+On ChibiOS, add this to `config.h` to handle USB suspend without blocking:
+
+```c
+#define USB_SUSPEND_NONBLOCKING
+```
+
+The keyboard then powers down while USB is the active host and suspended, and keeps running its tasks. A key press wakes the computer if it allows remote wakeup. The keyboard wakes up again when the computer resumes, or when another host becomes active (e.g. the mode switch is set to Bluetooth while the computer sleeps). This replaces the loop, whether or not `NO_USB_STARTUP_CHECK` is set.
+
 ### Profiles
 
 A host can have several profiles, for example a Bluetooth module that remembers three paired devices. Set `profile_count`, `get_profile` and `set_profile` in its driver, and optionally `unpair`. The `QK_BLUETOOTH_PROFILE*` and `QK_BLUETOOTH_UNPAIR` keycodes act on the `CONNECTION_HOST_BLUETOOTH` host, whether or not it is active; other hosts' profiles can be changed with `connection_set_profile(host, profile)`, `connection_next_profile(host)`, `connection_prev_profile(host)` and `connection_unpair(host)`. The driver is responsible for remembering the profile across restarts if needed.
