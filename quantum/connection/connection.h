@@ -3,8 +3,10 @@
 #pragma once
 
 #include <stdint.h>
+#include <stdbool.h>
 
 #include "compiler_support.h"
+#include "host_driver.h"
 #include "util.h"
 
 /**
@@ -39,6 +41,22 @@ STATIC_ASSERT(sizeof(connection_config_t) == sizeof(uint8_t), "Connection EECONF
  * This function must be called only once, before any of the below functions can be called.
  */
 void connection_init(void);
+
+/**
+ * \brief Check whether this firmware provides a host. 'CONNECTION_HOST_AUTO' and 'CONNECTION_HOST_NONE' are always available.
+ *
+ * \param host The host to check.
+ * \return 'true' if the host can be selected.
+ */
+bool connection_host_is_available(connection_host_t host);
+
+/**
+ * \brief Get the driver that sends reports to a host.
+ *
+ * \param host The host to look up.
+ * \return The host's driver, or NULL if the host isn't available (or is 'CONNECTION_HOST_AUTO' or 'CONNECTION_HOST_NONE').
+ */
+host_driver_t *connection_get_host_driver(connection_host_t host);
 
 /**
  * \brief Get currently configured host. Does not resolve 'CONNECTION_HOST_AUTO'.

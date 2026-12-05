@@ -28,6 +28,7 @@
 #include "action.h"
 #include "action_util.h"
 #include "usb_device_state.h"
+#include "usb_util.h"
 #include "mousekey.h"
 #include "led.h"
 #include "sendchar.h"
@@ -75,6 +76,7 @@ host_driver_t chibios_driver = {
 #ifdef RAW_ENABLE
     .send_raw_hid = send_raw_hid,
 #endif
+    .is_connected = usb_connected_state,
 };
 
 #ifdef VIRTSER_ENABLE
