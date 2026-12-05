@@ -140,6 +140,34 @@ void connection_prev_host_noeeprom(void);
 void connection_prev_host(void);
 
 /**
+ * \brief Keyboard hook called when a host stops being the active host, after its keys have been released.
+ *
+ * \param host The host that was active.
+ */
+void host_disconnect_active_driver_kb(connection_host_t host);
+
+/**
+ * \brief User hook called when a host stops being the active host, after its keys have been released.
+ *
+ * \param host The host that was active.
+ */
+void host_disconnect_active_driver_user(connection_host_t host);
+
+/**
+ * \brief Keyboard hook called when a host has become the active host.
+ *
+ * \param host The new active host.
+ */
+void host_connect_active_driver_kb(connection_host_t host);
+
+/**
+ * \brief User hook called when a host has become the active host.
+ *
+ * \param host The new active host.
+ */
+void host_connect_active_driver_user(connection_host_t host);
+
+/**
  * \brief user hook called when changing configured host
  *
  */

@@ -50,8 +50,12 @@ void keyboard_pre_init_kb(void) {
 |`send_raw_hid` |No      |Send a raw HID packet (only with `RAW_ENABLE`)                                 |
 |`is_connected` |No      |Return whether the host is reachable, for auto-detection; unset means always    |
 |`can_send_nkro`|No      |Return whether NKRO reports can be sent; unset uses the USB report protocol     |
+|`connect`      |No      |Called when the host becomes the active host, e.g. to start or switch a radio   |
+|`disconnect`   |No      |Called when the host stops being the active host                               |
 
-Reports of a type the driver doesn't handle are dropped. When the active host changes, QMK releases all keys on the old host first.
+Reports of a type the driver doesn't handle are dropped.
+
+When the active host changes, QMK releases all keys on the old host, then calls the old driver's `disconnect` and `host_disconnect_active_driver_user()`/`_kb()` with the old host. It then makes the new host active and calls the new driver's `connect` and `host_connect_active_driver_user()`/`_kb()` with the new host. Keyboards can use the hooks to manage hosts they don't provide the driver for, such as stopping the USB peripheral when switching to a radio.
 
 ## Bluetooth Known Supported Hardware
 
