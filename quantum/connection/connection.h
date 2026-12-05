@@ -140,6 +140,43 @@ void connection_prev_host_noeeprom(void);
 void connection_prev_host(void);
 
 /**
+ * \brief Get a host's current profile, see 'host_driver_t.get_profile'.
+ *
+ * \param host The host, e.g. 'CONNECTION_HOST_BLUETOOTH'.
+ * \return The profile, numbered from 0; 0 if the host has no profiles.
+ */
+uint8_t connection_get_profile(connection_host_t host);
+
+/**
+ * \brief Select one of a host's profiles. Ignored if the host doesn't have that profile.
+ *
+ * \param host The host, e.g. 'CONNECTION_HOST_BLUETOOTH'.
+ * \param profile The profile, numbered from 0.
+ */
+void connection_set_profile(connection_host_t host, uint8_t profile);
+
+/**
+ * \brief Select a host's next profile, wrapping around.
+ *
+ * \param host The host, e.g. 'CONNECTION_HOST_BLUETOOTH'.
+ */
+void connection_next_profile(connection_host_t host);
+
+/**
+ * \brief Select a host's previous profile, wrapping around.
+ *
+ * \param host The host, e.g. 'CONNECTION_HOST_BLUETOOTH'.
+ */
+void connection_prev_profile(connection_host_t host);
+
+/**
+ * \brief Forget the pairing of a host's current profile. Ignored if the host doesn't support it.
+ *
+ * \param host The host, e.g. 'CONNECTION_HOST_BLUETOOTH'.
+ */
+void connection_unpair(connection_host_t host);
+
+/**
  * \brief Keyboard hook called when a host stops being the active host, after its keys have been released.
  *
  * \param host The host that was active.
