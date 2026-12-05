@@ -29,23 +29,46 @@ typedef struct connection_host_entry_t {
     host_driver_t    *driver; // NULL: the USB stack's driver, see host_set_driver()
 } connection_host_entry_t;
 
-// Hosts in auto-detection priority order.
-static const connection_host_entry_t hosts[] = {
+// Hosts provided by QMK, in auto-detection priority order. Keyboard-registered hosts follow.
+static const connection_host_entry_t core_hosts[] = {
     {CONNECTION_HOST_USB, NULL},
 #ifdef BLUETOOTH_ENABLE
     {CONNECTION_HOST_BLUETOOTH, &bluetooth_driver},
 #endif
 };
 
-#define HOST_COUNT ARRAY_SIZE(hosts)
+#define CORE_HOST_COUNT ARRAY_SIZE(core_hosts)
+
+static connection_host_entry_t kb_hosts[CONNECTION_MAX_HOSTS];
+static uint8_t                 kb_host_count = 0;
+
+static uint8_t host_count(void) {
+    return CORE_HOST_COUNT + kb_host_count;
+}
+
+static const connection_host_entry_t *host_at(uint8_t index) {
+    return index < CORE_HOST_COUNT ? &core_hosts[index] : &kb_hosts[index - CORE_HOST_COUNT];
+}
 
 static const connection_host_entry_t *find_host(connection_host_t host) {
-    for (uint8_t i = 0; i < HOST_COUNT; i++) {
-        if (hosts[i].host == host) {
-            return &hosts[i];
+    for (uint8_t i = 0; i < host_count(); i++) {
+        if (host_at(i)->host == host) {
+            return host_at(i);
         }
     }
     return NULL;
+}
+
+bool connection_register_host(connection_host_t host, host_driver_t *driver) {
+    if (!driver || host == CONNECTION_HOST_AUTO || host == CONNECTION_HOST_NONE || host == CONNECTION_HOST_INVALID) {
+        return false;
+    }
+    if (find_host(host) || kb_host_count >= CONNECTION_MAX_HOSTS) {
+        return false;
+    }
+
+    kb_hosts[kb_host_count++] = (connection_host_entry_t){.host = host, .driver = driver};
+    return true;
 }
 
 bool connection_host_is_available(connection_host_t host) {
@@ -61,10 +84,10 @@ host_driver_t *connection_get_host_driver(connection_host_t host) {
 }
 
 // Hosts that next/prev cycle through: 'auto', then every available host.
-#define CANDIDATE_COUNT (1 + HOST_COUNT)
+#define CANDIDATE_COUNT (1 + host_count())
 
 static connection_host_t candidate(uint8_t index) {
-    return index == 0 ? CONNECTION_HOST_AUTO : hosts[index - 1].host;
+    return index == 0 ? CONNECTION_HOST_AUTO : host_at(index - 1)->host;
 }
 
 static connection_config_t config = {.desired_host = CONNECTION_HOST_INVALID};
@@ -150,10 +173,10 @@ connection_host_t connection_get_host_raw(void) {
 }
 
 connection_host_t connection_auto_detect_host(void) {
-    for (uint8_t i = 0; i < HOST_COUNT; i++) {
-        host_driver_t *driver = connection_get_host_driver(hosts[i].host);
+    for (uint8_t i = 0; i < host_count(); i++) {
+        host_driver_t *driver = connection_get_host_driver(host_at(i)->host);
         if (driver && (!driver->is_connected || driver->is_connected())) {
-            return hosts[i].host;
+            return host_at(i)->host;
         }
     }
 
