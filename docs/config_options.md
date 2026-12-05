@@ -98,6 +98,8 @@ This is a C header file that is one of the first things included, and will persi
   * sets the number of milliseconds to pause after sending a wakeup packet.
     Disabled by default, you might want to set this to 200 (or higher) if the
     keyboard does not wake up properly after suspending.
+* `#define USB_STOP_WHEN_INACTIVE`
+  * stops USB while another [connection host](features/wireless#stopping-usb) is selected, so the computer doesn't see an idle keyboard. ChibiOS only, requires `CONNECTION_ENABLE`.
 * `#define F_SCL 100000L`
   * sets the I2C clock rate speed for keyboards using I2C. The default is `400000L`, except for keyboards using `split_common`, where the default is `100000L`.
 
