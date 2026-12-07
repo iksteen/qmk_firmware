@@ -59,7 +59,19 @@ void keyboard_pre_init_kb(void) {
 
 Reports of a type the driver doesn't handle are dropped.
 
-When the active host changes, QMK releases all keys on the old host, then calls the old driver's `disconnect` and `host_disconnect_active_driver_user()`/`_kb()` with the old host. It then makes the new host active and calls the new driver's `connect` and `host_connect_active_driver_user()`/`_kb()` with the new host. Keyboards can use the hooks to manage hosts they don't provide the driver for, such as stopping the USB peripheral when switching to a radio.
+When the active host changes, QMK releases all keys on the old host, then calls the old driver's `disconnect` and `host_disconnect_active_driver_user()`/`_kb()` with the old host. It then makes the new host active and calls the new driver's `connect` and `host_connect_active_driver_user()`/`_kb()` with the new host. Keyboards can use the hooks to manage hosts they don't provide the driver for.
+
+USB is the active host at startup, because QMK starts it before anything else. If the keyboard then selects another host, for example from a mode switch in `keyboard_post_init_kb()`, the first change is from USB to that host.
+
+### Stopping USB {#stopping-usb}
+
+By default USB keeps running while another host is active, so the computer still sees the keyboard, but nothing is sent. On ChibiOS, add this to `config.h` to drop off the bus instead:
+
+```c
+#define USB_STOP_WHEN_INACTIVE
+```
+
+The USB host's driver then stops USB when another host becomes active, and restarts it when USB becomes active again. This includes booting straight into another host. While the selected host is `CONNECTION_HOST_AUTO`, USB keeps running, because auto-detection needs it to notice a cable being plugged in. Use this option with an explicitly selected host, for example a keyboard with a mode switch.
 
 ### Profiles
 

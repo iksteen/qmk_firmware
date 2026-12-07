@@ -374,6 +374,22 @@ __attribute__((weak)) void restart_usb_driver(USBDriver *usbp) {
     usbConnectBus(usbp);
 }
 
+void stop_usb_driver(USBDriver *usbp) {
+    usbDisconnectBus(usbp);
+    usbStop(usbp);
+
+    for (int i = 0; i < USB_ENDPOINT_IN_COUNT; i++) {
+        usb_endpoint_in_stop(&usb_endpoints_in[i]);
+    }
+
+    for (int i = 0; i < USB_ENDPOINT_OUT_COUNT; i++) {
+        usb_endpoint_out_stop(&usb_endpoints_out[i]);
+    }
+
+    // Coming back is like waking up: the configuration after a restart resumes the keyboard.
+    last_suspend_state = true;
+}
+
 /* ---------------------------------------------------------
  *                  Keyboard functions
  * ---------------------------------------------------------
