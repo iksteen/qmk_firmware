@@ -193,3 +193,42 @@ connection_host_t connection_get_host(void) {
     }
     return host;
 }
+
+static host_driver_t *profile_driver(connection_host_t host) {
+    host_driver_t *driver = connection_get_host_driver(host);
+    return (driver && driver->profile_count && driver->get_profile && driver->set_profile) ? driver : NULL;
+}
+
+uint8_t connection_get_profile(connection_host_t host) {
+    host_driver_t *driver = profile_driver(host);
+    return driver ? driver->get_profile() : 0;
+}
+
+void connection_set_profile(connection_host_t host, uint8_t profile) {
+    host_driver_t *driver = profile_driver(host);
+    if (driver && profile < driver->profile_count) {
+        driver->set_profile(profile);
+    }
+}
+
+void connection_next_profile(connection_host_t host) {
+    host_driver_t *driver = profile_driver(host);
+    if (driver) {
+        driver->set_profile((driver->get_profile() + 1) % driver->profile_count);
+    }
+}
+
+void connection_prev_profile(connection_host_t host) {
+    host_driver_t *driver = profile_driver(host);
+    if (driver) {
+        uint8_t profile = driver->get_profile();
+        driver->set_profile(profile ? profile - 1 : driver->profile_count - 1);
+    }
+}
+
+void connection_unpair(connection_host_t host) {
+    host_driver_t *driver = connection_get_host_driver(host);
+    if (driver && driver->unpair) {
+        driver->unpair();
+    }
+}

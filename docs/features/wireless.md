@@ -52,10 +52,18 @@ void keyboard_pre_init_kb(void) {
 |`can_send_nkro`|No      |Return whether NKRO reports can be sent; unset uses the USB report protocol     |
 |`connect`      |No      |Called when the host becomes the active host, e.g. to start or switch a radio   |
 |`disconnect`   |No      |Called when the host stops being the active host                               |
+|`profile_count`|No      |Number of profiles (pairing slots), see below                                   |
+|`get_profile`  |No      |Return the current profile, numbered from 0                                    |
+|`set_profile`  |No      |Switch to a profile                                                            |
+|`unpair`       |No      |Forget the pairing of the current profile                                       |
 
 Reports of a type the driver doesn't handle are dropped.
 
 When the active host changes, QMK releases all keys on the old host, then calls the old driver's `disconnect` and `host_disconnect_active_driver_user()`/`_kb()` with the old host. It then makes the new host active and calls the new driver's `connect` and `host_connect_active_driver_user()`/`_kb()` with the new host. Keyboards can use the hooks to manage hosts they don't provide the driver for, such as stopping the USB peripheral when switching to a radio.
+
+### Profiles
+
+A host can have several profiles, for example a Bluetooth module that remembers three paired devices. Set `profile_count`, `get_profile` and `set_profile` in its driver, and optionally `unpair`. The `QK_BLUETOOTH_PROFILE*` and `QK_BLUETOOTH_UNPAIR` keycodes act on the `CONNECTION_HOST_BLUETOOTH` host, whether or not it is active; other hosts' profiles can be changed with `connection_set_profile(host, profile)`, `connection_next_profile(host)`, `connection_prev_profile(host)` and `connection_unpair(host)`. The driver is responsible for remembering the profile across restarts if needed.
 
 ## Bluetooth Known Supported Hardware
 
@@ -94,7 +102,7 @@ BLUETOOTH_DRIVER = bluefruit_le # or rn42
 
 ## Bluetooth Keycodes
 
-This is used when multiple keyboard outputs can be selected. Currently this only allows for switching between USB and Bluetooth on keyboards that support both.
+These select between the [connection hosts](#connection-hosts) a keyboard provides. The profile keycodes do nothing unless the Bluetooth host supports [profiles](#profiles).
 
 | Key                         | Aliases   | Description                                                                                   |
 |-----------------------------|-----------|-----------------------------------------------------------------------------------------------|
@@ -105,11 +113,11 @@ This is used when multiple keyboard outputs can be selected. Currently this only
 | `QK_OUTPUT_USB`             | `OU_USB`  | Output to USB only                                                                            |
 | `QK_OUTPUT_2P4GHZ`          | `OU_2P4G` | Output to 2.4GHz only, if the keyboard provides a 2.4GHz host                                 |
 | `QK_OUTPUT_BLUETOOTH`       | `OU_BT`   | Output to Bluetooth only                                                                      |
-| `QK_BLUETOOTH_PROFILE_NEXT` | `BT_NEXT` | Move to the next Bluetooth profile **(not yet implemented)**                                  |
-| `QK_BLUETOOTH_PROFILE_PREV` | `BT_PREV` | Move to the previous Bluetooth profile **(not yet implemented)**                              |
-| `QK_BLUETOOTH_UNPAIR`       | `BT_UNPR` | Un-pair the current Bluetooth profile **(not yet implemented)**                               |
-| `QK_BLUETOOTH_PROFILE1`     | `BT_PRF1` | Swap to Bluetooth profile #1 **(not yet implemented)**                                        |
-| `QK_BLUETOOTH_PROFILE2`     | `BT_PRF2` | Swap to Bluetooth profile #2 **(not yet implemented)**                                        |
-| `QK_BLUETOOTH_PROFILE3`     | `BT_PRF3` | Swap to Bluetooth profile #3 **(not yet implemented)**                                        |
-| `QK_BLUETOOTH_PROFILE4`     | `BT_PRF4` | Swap to Bluetooth profile #4 **(not yet implemented)**                                        |
-| `QK_BLUETOOTH_PROFILE5`     | `BT_PRF5` | Swap to Bluetooth profile #5 **(not yet implemented)**                                        |
+| `QK_BLUETOOTH_PROFILE_NEXT` | `BT_NEXT` | Move to the next Bluetooth profile                                                            |
+| `QK_BLUETOOTH_PROFILE_PREV` | `BT_PREV` | Move to the previous Bluetooth profile                                                        |
+| `QK_BLUETOOTH_UNPAIR`       | `BT_UNPR` | Un-pair the current Bluetooth profile                                                         |
+| `QK_BLUETOOTH_PROFILE1`     | `BT_PRF1` | Swap to Bluetooth profile #1                                                                  |
+| `QK_BLUETOOTH_PROFILE2`     | `BT_PRF2` | Swap to Bluetooth profile #2                                                                  |
+| `QK_BLUETOOTH_PROFILE3`     | `BT_PRF3` | Swap to Bluetooth profile #3                                                                  |
+| `QK_BLUETOOTH_PROFILE4`     | `BT_PRF4` | Swap to Bluetooth profile #4                                                                  |
+| `QK_BLUETOOTH_PROFILE5`     | `BT_PRF5` | Swap to Bluetooth profile #5                                                                  |
