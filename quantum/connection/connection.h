@@ -20,8 +20,16 @@ typedef enum connection_host_t {
     CONNECTION_HOST_NONE,
     CONNECTION_HOST_USB,
     CONNECTION_HOST_BLUETOOTH,
-    CONNECTION_HOST_2P4GHZ
+    CONNECTION_HOST_2P4GHZ,
+
+    // Hosts without a predefined meaning, for keyboards to register: CONNECTION_HOST_CUSTOM + n.
+    CONNECTION_HOST_CUSTOM = 0x10,
 } connection_host_t;
+
+#ifndef CONNECTION_MAX_HOSTS
+// How many hosts keyboards can register with connection_register_host().
+#    define CONNECTION_MAX_HOSTS 4
+#endif
 
 /**
  * \union connection_config_t
@@ -41,6 +49,20 @@ STATIC_ASSERT(sizeof(connection_config_t) == sizeof(uint8_t), "Connection EECONF
  * This function must be called only once, before any of the below functions can be called.
  */
 void connection_init(void);
+
+/**
+ * \brief Make a host available, sending its reports through the given driver.
+ *
+ * Keyboards call this from 'keyboard_pre_init_kb()' or 'keyboard_post_init_kb()'. USB, and Bluetooth when
+ * 'BLUETOOTH_ENABLE' is set, are registered by QMK. Auto-detection checks registered hosts after those, in
+ * registration order.
+ *
+ * \param host The host ID: a predefined one such as 'CONNECTION_HOST_2P4GHZ', or 'CONNECTION_HOST_CUSTOM' + n.
+ * \param driver The driver for the host. It must stay valid; QMK keeps the pointer.
+ * \return 'false' if the host is already available, is 'CONNECTION_HOST_AUTO' or 'CONNECTION_HOST_NONE', or
+ *         'CONNECTION_MAX_HOSTS' hosts are already registered.
+ */
+bool connection_register_host(connection_host_t host, host_driver_t *driver);
 
 /**
  * \brief Check whether this firmware provides a host. 'CONNECTION_HOST_AUTO' and 'CONNECTION_HOST_NONE' are always available.
