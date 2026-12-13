@@ -89,6 +89,58 @@ The keyboard then powers down while USB is the active host and suspended, and ke
 
 A host can have several profiles, for example a Bluetooth module that remembers three paired devices. Set `profile_count`, `get_profile` and `set_profile` in its driver, and optionally `unpair`. The `QK_BLUETOOTH_PROFILE*` and `QK_BLUETOOTH_UNPAIR` keycodes act on the `CONNECTION_HOST_BLUETOOTH` host, whether or not it is active; other hosts' profiles can be changed with `connection_set_profile(host, profile)`, `connection_next_profile(host)`, `connection_prev_profile(host)` and `connection_unpair(host)`. The driver is responsible for remembering the profile across restarts if needed.
 
+## Linker Wireless Module
+
+The Linker module, found in many tri-mode keyboards, does Bluetooth and 2.4 GHz over a UART. To use it, add this to `rules.mk`:
+
+```make
+WIRELESS_DRIVER = linker
+```
+
+Then configure the UART in `config.h`, e.g. `UART_DRIVER`, `UART_TX_PIN` and `UART_RX_PIN`.
+
+The driver registers two [connection hosts](#connection-hosts):
+
+- **Bluetooth**, with one [profile](#profiles) per device the module remembers.
+- **2.4 GHz**, for the module's dongle.
+
+Both hosts support unpairing. Raw HID (e.g. VIA) works over the 2.4 GHz dongle too, but not over Bluetooth, because the module's Bluetooth HID descriptor has no raw interface. The module goes idle when neither host is active.
+
+The keyboard drives the module:
+
+```c
+void keyboard_post_init_kb(void) {
+    linker_init(saved_bt_profile); // registers the hosts
+    defer_exec(100, module_boot, NULL); // give the module time to boot, then call linker_start()
+    keyboard_post_init_user();
+}
+
+void housekeeping_task_kb(void) {
+    linker_task();
+    housekeeping_task_user();
+}
+```
+
+|Function                           |Description                                                                 |
+|-----------------------------------|----------------------------------------------------------------------------|
+|`linker_init(bt_profile)`          |Register the hosts, starting on the given Bluetooth profile                 |
+|`linker_start()`                   |The module has booted: switch it to the active host                         |
+|`linker_task()`                    |Talk to the module                                                          |
+|`linker_reconnect()`               |Ask the module to reconnect, e.g. after waking up                           |
+|`linker_is_active()`               |Whether a wireless host is active                                           |
+|`linker_is_pairing()`              |Whether the module is pairing                                               |
+|`linker_bt_profile_changed_kb(n)`  |Callback when the Bluetooth profile changes, e.g. to save it                |
+
+The module also measures the battery: with `BATTERY_DRIVER = custom`, return `*md_getp_bat()` from `battery_driver_sample_percent()`.
+
+|Define                    |Default                    |Description                                       |
+|--------------------------|---------------------------|--------------------------------------------------|
+|`LINKER_BT_PROFILES`      |`3`                        |Number of Bluetooth profiles, at most 5           |
+|`MD_BAUD_RATE`            |`115200`                   |UART baud rate                                    |
+|`MD_BT1_NAME`…`MD_BT5_NAME`|`PRODUCT " BT1"`…         |Bluetooth name of each profile                    |
+|`MD_DONGLE_MANUFACTURER`  |`MANUFACTURER`             |Manufacturer string the dongle reports when paired|
+|`MD_DONGLE_PRODUCT`       |`PRODUCT " Dongle"`        |Product string the dongle reports when paired     |
+
 ## Bluetooth Known Supported Hardware
 
 Currently Bluetooth support is limited to AVR based chips. For Bluetooth 2.1, QMK has support for RN-42 modules. For more recent BLE protocols, currently only the Adafruit Bluefruit SPI Friend is directly supported. BLE is needed to connect to iOS devices. Note iOS does not support mouse input.
